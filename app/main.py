@@ -1,9 +1,11 @@
 """
 main.py
-FastAPI routes that tie ingestion, retrieval and the LLM together.
+FastAPI routes that tie ingestion, retrieval and the LLM together,
+plus the web UI and a route to open the original uploaded files.
 
 Run with:  uvicorn app.main:app --reload
-Docs UI:   http://127.0.0.1:8000/docs
+Web UI:    http://127.0.0.1:8000/
+API docs:  http://127.0.0.1:8000/docs
 """
 
 import shutil
@@ -11,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.ingest import (
@@ -23,7 +26,9 @@ from app.ingest import (
 )
 from app.llm import answer_question
 
-app = FastAPI(title="Simple RAG API", version="0.1.0")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+app = FastAPI(title="Simple RAG API", version="0.2.0")
 
 
 # ---------------------------------------------------------------- schemas ----
@@ -37,9 +42,41 @@ class AskRequest(BaseModel):
 
 
 # ----------------------------------------------------------------- routes ----
-@app.get("/")
+@app.get("/", include_in_schema=False)
+def index():
+    """Serve the web UI."""
+    page = STATIC_DIR / "index.html"
+    if not page.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="UI not found. Expected app/static/index.html",
+        )
+    return FileResponse(page)
+
+
+@app.get("/health")
 def health():
     return {"status": "ok", "message": "RAG API is running. See /docs"}
+
+
+@app.get("/files/{filename}")
+def get_file(filename: str):
+    """Open an uploaded file (PDFs open in the browser, so #page=N works)."""
+    filename = Path(filename).name  # block path tricks like ../../etc/passwd
+    path = UPLOAD_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"'{filename}' not found")
+
+    media_types = {
+        ".pdf": "application/pdf",
+        ".txt": "text/plain; charset=utf-8",
+        ".md": "text/plain; charset=utf-8",  # show markdown as text, not download
+    }
+    return FileResponse(
+        path,
+        media_type=media_types.get(path.suffix.lower()),
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 @app.post("/upload")

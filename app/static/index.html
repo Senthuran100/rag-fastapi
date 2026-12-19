@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document Q&amp;A</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #EDF0F4;
+    --surface: #FFFFFF;
+    --ink: #1A2230;
+    --muted: #596478;
+    --line: #D3D9E2;
+    --accent: #0B6E63;
+    --accent-ink: #FFFFFF;
+    --mark: #FFE58A;
+    --danger: #B3261E;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #11161D;
+      --surface: #1A212B;
+      --ink: #E7EBF1;
+      --muted: #9CA8BA;
+      --line: #2B3442;
+      --accent: #5ED0BC;
+      --accent-ink: #08201C;
+      --mark: rgba(255, 214, 10, 0.3);
+      --danger: #F2867F;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 var(--sans);
+  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .app { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100vh; height: 100dvh; }
+
+  /* ---------- sidebar ---------- */
+  .side {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    padding: 22px 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .side h1 { margin: 0; font: 600 22px/1.2 var(--serif); }
+  .side h2 { margin: 0 0 6px; font: 600 14px/1.3 var(--sans); color: var(--muted); }
+
+  .drop {
+    position: relative;
+    display: block;
+    border: 1.5px dashed var(--line);
+    border-radius: 10px;
+    padding: 16px 14px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .drop strong { display: block; color: var(--ink); margin-bottom: 2px; font-size: 15px; }
+  .drop:hover, .drop.over { border-color: var(--accent); }
+  .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+  .uploads { list-style: none; margin: -6px 0 0; padding: 0; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  .uploads .bad { color: var(--danger); }
+
+  .docs { list-style: none; margin: 0; padding: 0; }
+  .docs li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+  }
+  .docs a { color: var(--ink); text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
+  .docs a:hover { text-decoration: underline; }
+  .docs .meta { grid-column: 1; color: var(--muted); font-size: 13px; }
+  .docs .remove { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .docs li.empty { display: block; border-top: 0; padding: 2px 0; color: var(--muted); }
+
+  .link-btn {
+    background: none; border: 0; padding: 4px; font: inherit; font-size: 13px;
+    color: var(--muted); text-decoration: underline; cursor: pointer; border-radius: 4px;
+  }
+  .link-btn:hover { color: var(--danger); }
+
+  /* ---------- chat ---------- */
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .thread { flex: 1; overflow-y: auto; padding: 26px 20px 12px; }
+  .thread-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 30px; }
+
+  .hero { padding: 36px 0 4px; }
+  .hero h2 { margin: 0 0 10px; font: 600 30px/1.2 var(--serif); }
+  .hero p { margin: 0; color: var(--muted); max-width: 52ch; font-size: 16px; }
+
+  .turn { scroll-margin-top: 16px; }
+  .q { margin: 0 0 10px; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+  .a {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px;
+    font: 17px/1.65 var(--serif);
+  }
+  .a p { margin: 0 0 0.8em; }
+  .a p:last-child, .a ul:last-child, .a ol:last-child { margin-bottom: 0; }
+  .a ul, .a ol { margin: 0 0 0.8em; padding-left: 1.3em; }
+  .a li { margin-bottom: 0.3em; }
+  .a.pending { color: var(--muted); font: 15px/1.5 var(--sans); }
+  .a.error { border-color: var(--danger); color: var(--danger); font: 15px/1.5 var(--sans); }
+
+  .cite {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 20px; padding: 0 5px; margin: 0 2px;
+    border: 1px solid var(--accent); border-radius: 10px;
+    background: transparent; color: var(--accent);
+    font: 600 12px/1 var(--sans); cursor: pointer; vertical-align: 1px;
+  }
+  .cite:hover { background: var(--accent); color: var(--accent-ink); }
+
+  .sources { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .sources h3 { margin: 0 0 2px; font: 600 14px/1.3 var(--sans); color: var(--muted); }
+  .src { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+  .src summary {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; cursor: pointer; list-style: none;
+  }
+  .src summary::-webkit-details-marker { display: none; }
+  .src[open] summary { border-bottom: 1px solid var(--line); }
+  .num {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--accent); color: var(--accent-ink);
+    font: 600 12px/22px var(--sans); text-align: center;
+  }
+  .src-name { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src-page { flex: none; color: var(--muted); font-size: 13px; }
+  .open { margin-left: auto; flex: none; font-size: 13px; font-weight: 600; color: var(--accent); text-decoration: none; }
+  .open:hover { text-decoration: underline; }
+  .chev {
+    flex: none; width: 8px; height: 8px; margin: 0 4px 3px 2px;
+    border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+    transform: rotate(45deg); transition: transform 0.15s;
+  }
+  .src[open] .chev { transform: rotate(-135deg); margin-bottom: -3px; }
+  .src-body { padding: 12px 14px; }
+  .passage { margin: 0; max-width: 70ch; font: 15.5px/1.8 var(--serif); }
+  .passage span {
+    background: linear-gradient(transparent 56%, var(--mark) 56%);
+    -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  }
+  .score { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+  .src.flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
+  @media (prefers-reduced-motion: reduce) { .src.flash { animation: none; } .chev { transition: none; } }
+
+  /* ---------- composer ---------- */
+  .composer { border-top: 1px solid var(--line); background: var(--surface); padding: 12px 20px 14px; }
+  .composer-inner { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  textarea {
+    width: 100%; min-height: 46px; max-height: 160px; resize: none;
+    padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--bg); color: var(--ink); font: inherit;
+  }
+  .row { display: flex; gap: 10px; align-items: center; }
+  .scope { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--muted); font-size: 14px; }
+  select {
+    flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink); font: inherit; font-size: 14px;
+  }
+  .btn {
+    border: 0; border-radius: 8px; padding: 10px 22px;
+    background: var(--accent); color: var(--accent-ink);
+    font: 600 15px/1 var(--sans); cursor: pointer;
+  }
+  .btn:disabled { opacity: 0.55; cursor: progress; }
+
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .side { border-right: 0; border-bottom: 1px solid var(--line); max-height: 36vh; padding: 14px; gap: 12px; }
+    .hero { padding-top: 16px; }
+    .hero h2 { font-size: 24px; }
+    .thread { padding: 18px 14px 8px; }
+    .composer { padding: 10px 14px 12px; }
+    .a { padding: 14px 16px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <h1>Document Q&amp;A</h1>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file-input" multiple accept=".pdf,.docx,.txt,.md">
+      <strong>Add documents</strong>
+      Drop files here or click to choose. PDF, DOCX, TXT or MD.
+    </label>
+    <ul class="uploads" id="uploads" aria-live="polite"></ul>
+
+    <section>
+      <h2>Your documents</h2>
+      <ul class="docs" id="docs"></ul>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="thread" id="thread">
+      <div class="thread-inner" id="thread-inner" aria-live="polite">
+        <div class="hero" id="hero">
+          <h2>Ask your documents</h2>
+          <p>Every answer comes with the passages it was based on. Open a source to read the passage, or open the original file to check it yourself.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer">
+      <div class="composer-inner">
+        <textarea id="question" rows="1" placeholder="Ask a question about your documents" aria-label="Your question"></textarea>
+        <div class="row">
+          <label class="scope">Search in
+            <select id="scope"><option value="">All documents</option></select>
+          </label>
+          <button class="btn" id="ask-btn" type="button">Ask</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ---------- pure helpers (no DOM access) ---------- */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+// Turns the model's answer into safe HTML: paragraphs, lists, **bold**,
+// and clickable [Source N] markers that point at the source cards.
+function formatAnswer(text, id, count) {
+  function inline(s) {
+    return s
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\[Sources?\s+([^\]]+)\]/gi, function (whole, nums) {
+        var chips = (nums.match(/\d+/g) || [])
+          .filter(function (n) { return +n >= 1 && +n <= count; })
+          .map(function (n) {
+            return '<button type="button" class="cite" data-target="src-' + id + '-' + n +
+                   '" aria-label="Show source ' + n + '">' + n + '</button>';
+          });
+        return chips.length ? chips.join('') : whole;
+      });
+  }
+
+  var lines = esc(text).split(/\r?\n/);
+  var html = '';
+  var listType = null;
+
+  lines.forEach(function (raw) {
+    var m = raw.match(/^\s*([-*\u2022]|\d+\.)\s+(.*)$/);
+    if (m) {
+      var type = /\d/.test(m[1]) ? 'ol' : 'ul';
+      if (listType !== type) {
+        if (listType) html += '</' + listType + '>';
+        html += '<' + type + '>';
+        listType = type;
+      }
+      html += '<li>' + inline(m[2]) + '</li>';
+    } else {
+      if (listType) { html += '</' + listType + '>'; listType = null; }
+      if (raw.trim()) html += '<p>' + inline(raw) + '</p>';
+    }
+  });
+  if (listType) html += '</' + listType + '>';
+  return html;
+}
+
+function sourceHTML(s, id) {
+  var n = s.source_number;
+  var openLabel = s.page && /\.pdf$/i.test(s.filename) ? 'Open page ' + s.page : 'Open file';
+  return '<details class="src" id="src-' + id + '-' + n + '">' +
+    '<summary>' +
+      '<span class="num">' + n + '</span>' +
+      '<span class="src-name">' + esc(s.filename) + '</span>' +
+      (s.page ? '<span class="src-page">page ' + s.page + '</span>' : '') +
+      '<a class="open" href="' + esc(s.url) + '" target="_blank" rel="noopener">' + openLabel + '</a>' +
+      '<span class="chev" aria-hidden="true"></span>' +
+    '</summary>' +
+    '<div class="src-body">' +
+      '<p class="passage"><span>' + esc(s.text || s.snippet || '') + '</span></p>' +
+      '<p class="score">Similarity score ' + esc(s.score) + '</p>' +
+    '</div>' +
+  '</details>';
+}
+
+/* ---- DOM code below ---- */
+var $ = function (sel) { return document.querySelector(sel); };
+var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var els = {
+  docs: $('#docs'), uploads: $('#uploads'), drop: $('#drop'), fileInput: $('#file-input'),
+  thread: $('#thread-inner'), hero: $('#hero'), question: $('#question'),
+  scope: $('#scope'), askBtn: $('#ask-btn')
+};
+var busy = false;
+var turnCount = 0;
+
+async function api(path, options) {
+  var res = await fetch(path, options);
+  var data = null;
+  try { data = await res.json(); } catch (e) { /* not JSON */ }
+  if (!res.ok) {
+    var detail = data && data.detail;
+    if (detail && typeof detail !== 'string') detail = JSON.stringify(detail);
+    throw new Error(detail || res.statusText || 'Request failed');
+  }
+  return data;
+}
+
+/* ---------- documents ---------- */
+function renderDocuments(docs) {
+  els.docs.innerHTML = '';
+  if (!docs.length) {
+    els.docs.innerHTML = '<li class="empty">No documents yet. Add a file to get started.</li>';
+  }
+  docs.forEach(function (d) {
+    var li = document.createElement('li');
+    li.innerHTML =
+      '<a href="/files/' + encodeURIComponent(d.filename) + '" target="_blank" rel="noopener">' + esc(d.filename) + '</a>' +
+      '<span class="meta">' + d.chunks + (d.chunks === 1 ? ' passage' : ' passages') + '</span>' +
+      '<button type="button" class="link-btn remove" data-file="' + esc(d.filename) + '">Remove</button>';
+    els.docs.appendChild(li);
+  });
+
+  var current = els.scope.value;
+  els.scope.innerHTML = '<option value="">All documents</option>' +
+    docs.map(function (d) { return '<option value="' + esc(d.filename) + '">' + esc(d.filename) + '</option>'; }).join('');
+  if (docs.some(function (d) { return d.filename === current; })) els.scope.value = current;
+}
+
+async function loadDocuments() {
+  try {
+    var data = await api('/documents');
+    renderDocuments(data.documents);
+  } catch (e) {
+    els.docs.innerHTML = '<li class="empty">Couldn\u2019t load documents. ' + esc(e.message) + '</li>';
+  }
+}
+
+els.docs.addEventListener('click', async function (e) {
+  var btn = e.target.closest('.remove');
+  if (!btn) return;
+  var name = btn.dataset.file;
+  if (!confirm('Remove ' + name + '? Its file and passages will be deleted.')) return;
+  try {
+    await api('/documents/' + encodeURIComponent(name), { method: 'DELETE' });
+  } catch (err) {
+    alert('Couldn\u2019t remove ' + name + ': ' + err.message);
+  }
+  loadDocuments();
+});
+
+/* ---------- upload ---------- */
+function describeUpload(r) {
+  if (r.status === 'ingested') return 'added, ' + r.chunks + (r.chunks === 1 ? ' passage' : ' passages');
+  if (r.status.indexOf('skipped') === 0) return 'already added';
+  if (r.status.indexOf('no extractable') === 0) return 'no readable text. Scanned PDFs need OCR.';
+  return r.status;
+}
+
+async function uploadFiles(fileList) {
+  var files = Array.prototype.slice.call(fileList);
+  if (!files.length) return;
+  els.uploads.innerHTML = '';
+  for (var i = 0; i < files.length; i++) {
+    var file = files[i];
+    var li = document.createElement('li');
+    li.textContent = file.name + ': adding\u2026';
+    els.uploads.appendChild(li);
+    try {
+      var fd = new FormData();
+      fd.append('file', file);
+      var r = await api('/upload', { method: 'POST', body: fd });
+      li.textContent = file.name + ': ' + describeUpload(r);
+    } catch (e) {
+      li.textContent = file.name + ': ' + e.message;
+      li.className = 'bad';
+    }
+  }
+  els.fileInput.value = '';
+  loadDocuments();
+}
+
+els.fileInput.addEventListener('change', function () { uploadFiles(els.fileInput.files); });
+['dragenter', 'dragover'].forEach(function (ev) {
+  els.drop.addEventListener(ev, function (e) { e.preventDefault(); els.drop.classList.add('over'); });
+});
+['dragleave', 'drop'].forEach(function (ev) {
+  els.drop.addEventListener(ev, function (e) { e.preventDefault(); els.drop.classList.remove('over'); });
+});
+els.drop.addEventListener('drop', function (e) { uploadFiles(e.dataTransfer.files); });
+
+/* ---------- asking ---------- */
+function renderAnswer(block, id, data) {
+  var sources = data.sources || [];
+  var a = block.querySelector('.a');
+  a.className = 'a';
+  a.innerHTML = formatAnswer(data.answer || '', id, sources.length);
+  if (sources.length) {
+    var wrap = document.createElement('div');
+    wrap.className = 'sources';
+    wrap.innerHTML = '<h3>Sources</h3>' + sources.map(function (s) { return sourceHTML(s, id); }).join('');
+    block.appendChild(wrap);
+  }
+}
+
+async function ask() {
+  var question = els.question.value.trim();
+  if (!question || busy) return;
+  busy = true;
+  els.askBtn.disabled = true;
+
+  els.hero.hidden = true;
+  var id = ++turnCount;
+  var block = document.createElement('section');
+  block.className = 'turn';
+  block.innerHTML = '<p class="q">' + esc(question) + '</p><div class="a pending">Searching your documents\u2026</div>';
+  els.thread.appendChild(block);
+  block.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+
+  els.question.value = '';
+  els.question.style.height = 'auto';
+
+  try {
+    var body = { question: question, top_k: 4 };
+    if (els.scope.value) body.filename = els.scope.value;
+    var data = await api('/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    renderAnswer(block, id, data);
+  } catch (e) {
+    var a = block.querySelector('.a');
+    a.className = 'a error';
+    a.textContent = 'Couldn\u2019t get an answer. ' + e.message;
+  } finally {
+    busy = false;
+    els.askBtn.disabled = false;
+    els.question.focus();
+  }
+}
+
+els.askBtn.addEventListener('click', ask);
+els.question.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }
+});
+els.question.addEventListener('input', function () {
+  els.question.style.height = 'auto';
+  els.question.style.height = Math.min(els.question.scrollHeight, 160) + 'px';
+});
+
+// Clicking a [Source N] marker opens and highlights that source card
+els.thread.addEventListener('click', function (e) {
+  var chip = e.target.closest('.cite');
+  if (!chip) return;
+  var card = document.getElementById(chip.dataset.target);
+  if (!card) return;
+  card.open = true;
+  card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+  card.classList.remove('flash');
+  void card.offsetWidth;
+  card.classList.add('flash');
+});
+
+loadDocuments();
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 import ollama
 from dotenv import load_dotenv
@@ -51,6 +52,14 @@ def build_user_message(question: str, chunks: list[dict]) -> str:
     )
 
 
+def source_url(filename: str, page: int) -> str:
+    """URL that opens the original file; PDFs jump straight to the cited page."""
+    url = f"/files/{quote(filename)}"
+    if page and filename.lower().endswith(".pdf"):
+        url += f"#page={page}"
+    return url
+
+
 def format_sources(chunks: list[dict]) -> list[dict]:
     """Return the chunks in a clean form to show alongside the answer."""
     return [
@@ -59,8 +68,10 @@ def format_sources(chunks: list[dict]) -> list[dict]:
             "filename": chunk["filename"],
             "page": chunk["page"] or None,
             "score": chunk["score"],
+            "text": chunk["text"],  # full passage, so it can be checked in the UI
             "snippet": chunk["text"][:200]
             + ("..." if len(chunk["text"]) > 200 else ""),
+            "url": source_url(chunk["filename"], chunk["page"]),
         }
         for i, chunk in enumerate(chunks, start=1)
     ]
