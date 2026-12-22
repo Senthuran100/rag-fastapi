@@ -10,7 +10,7 @@ API docs:  http://127.0.0.1:8000/docs
 
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import List, Literal, Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -32,8 +32,16 @@ app = FastAPI(title="Simple RAG API", version="0.2.0")
 
 
 # ---------------------------------------------------------------- schemas ----
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=1, description="Your question")
+    history: List[ChatMessage] = Field(
+        default_factory=list, description="Earlier messages in this chat"
+    )
     top_k: int = Field(4, ge=1, le=10, description="How many chunks to retrieve")
     filename: Optional[str] = Field(None, description="Only search this document")
     min_score: Optional[float] = Field(
@@ -111,6 +119,7 @@ def ask(request: AskRequest):
     try:
         return answer_question(
             question=request.question,
+            history=[{"role": m.role, "content": m.content} for m in request.history],
             top_k=request.top_k,
             filename=request.filename,
             min_score=request.min_score,
